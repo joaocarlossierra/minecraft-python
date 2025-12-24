@@ -84,6 +84,8 @@ STONE = tex_coords((2, 1), (2, 1), (2, 1))
 
 # Blocos Criados pelo joao
 
+MADEIRA = tex_coords((0, 2), (0, 2), (0, 2))
+MADEIRA_COPA = tex_coords((0, 2), (0, 2), (0, 2))
 CARVAO = tex_coords((3, 0), (3, 0), (3, 0))
 DIAMANTE = tex_coords((3, 1), (3, 1), (3, 1))
 
@@ -161,22 +163,73 @@ class Model(object):
 
         self._initialize()
 
+    def _generate_tree(self, x, y, z):
+        """ Gera uma árvore na posição especificada.
+        
+        Parameters
+        ----------
+        x, y, z : int
+            Posição base da árvore (onde o tronco começa).
+        """
+        # Altura do tronco (4 a 6 blocos)
+        trunk_height = random.randint(4, 6)
+        
+        # Criar tronco
+        for dy in xrange(trunk_height):
+            trunk_y = y + dy
+            # Verificar se a posição está livre ou tem GRASS
+            if (x, trunk_y, z) not in self.world or self.world.get((x, trunk_y, z)) == GRASS:
+                self.add_block((x, trunk_y, z), MADEIRA, immediate=False)
+        
+        # Criar copa da árvore (folhas)
+        top_y = y + trunk_height
+        # Raio da copa (2 a 3 blocos)
+        crown_radius = random.randint(2, 3)
+        
+        # Gerar folhas em formato esférico/oval ao redor do topo
+        for dx in xrange(-crown_radius, crown_radius + 1):
+            for dz in xrange(-crown_radius, crown_radius + 1):
+                for dy in xrange(0, crown_radius + 1):
+                    # Verificar se está dentro do raio da copa
+                    distance = math.sqrt(dx**2 + dz**2 + (dy * 1.5)**2)
+                    if distance <= crown_radius:
+                        crown_x = x + dx
+                        crown_y = top_y + dy
+                        crown_z = z + dz
+                        # Não substituir o tronco
+                        if not (dx == 0 and dz == 0 and dy == 0):
+                            # Verificar se a posição está livre
+                            if (crown_x, crown_y, crown_z) not in self.world:
+                                self.add_block((crown_x, crown_y, crown_z), MADEIRA_COPA, immediate=False)
+
     def _initialize(self):
         """ Initialize the world by placing all the blocks.
 
         """
-        n = 80  # 1/2 width and height of world
+        n = 100  # 1/2 width and height of world
         s = 1  # step size
         y = 0  # initial y height
+        
+        # Otimização: gerar blocos raros durante a criação inicial para evitar loop duplo
         for x in xrange(-n, n + 1, s):
             for z in xrange(-n, n + 1, s):
                 # create a layer stone an grass everywhere.
                 self.add_block((x, y - 2, z), GRASS, immediate=False)
-                self.add_block((x, y - 3, z), CARVAO, immediate=False)
+                self.add_block((x, y - 3, z), STONE, immediate=False)
+                # Criar mais camadas de STONE em profundidade (reduzido para otimização)
+                for depth in xrange(-4, -7, -1):  # De y -4 até y -6 (3 camadas)
+                    position = (x, depth, z)
+                    # 17.5% de chance de ser CARVÃO ou DIAMANTE (média entre 15% e 20%)
+                    if random.random() < 0.175:
+                        # 50% de chance de ser CARVÃO, 50% de ser DIAMANTE
+                        rare_block = CARVAO if random.random() < 0.5 else DIAMANTE
+                        self.add_block(position, rare_block, immediate=False)
+                    else:
+                        self.add_block(position, STONE, immediate=False)
                 if x in (-n, n) or z in (-n, n):
                     # create outer walls.
                     for dy in xrange(-2, 3):
-                        self.add_block((x, y + dy, z), CARVAO, immediate=False)
+                        self.add_block((x, y + dy, z), STONE, immediate=False)
 
         # generate the hills randomly
         o = n - 10
@@ -197,6 +250,31 @@ class Model(object):
                             continue
                         self.add_block((x, y, z), t, immediate=False)
                 s -= d  # decrement side length so hills taper off
+
+        # Gerar árvores aleatoriamente na superfície
+        # Gerar árvores em posições aleatórias onde há GRASS
+        # Reduzido para evitar sobrecarga com mapa grande
+        num_trees = min(n // 4, 200)  # Máximo de 200 árvores
+        for _ in xrange(num_trees):
+            tree_x = random.randint(-n + 5, n - 5)
+            tree_z = random.randint(-n + 5, n - 5)
+            # Verificar se há GRASS nesta posição (y - 2 é a camada de GRASS)
+            grass_pos = (tree_x, y - 2, tree_z)
+            if grass_pos in self.world and self.world[grass_pos] == GRASS:
+                # Verificar se não há colina muito próxima (evitar árvores dentro de colinas)
+                too_close_to_hill = False
+                for check_x in xrange(tree_x - 3, tree_x + 4):
+                    for check_z in xrange(tree_z - 3, tree_z + 4):
+                        check_pos = (check_x, y - 1, check_z)
+                        if check_pos in self.world and self.world[check_pos] not in [GRASS, STONE]:
+                            too_close_to_hill = True
+                            break
+                    if too_close_to_hill:
+                        break
+                
+                if not too_close_to_hill:
+                    # Gerar árvore na posição (y - 1 é onde a árvore começa, acima do GRASS)
+                    self._generate_tree(tree_x, y - 1, tree_z)
 
     def hit_test(self, position, vector, max_distance=8):
         """ Line of sight search from current position. If a block is
