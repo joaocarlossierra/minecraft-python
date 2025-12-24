@@ -90,6 +90,9 @@ CARVAO = tex_coords((3, 0), (3, 0), (3, 0))
 DIAMANTE = tex_coords((3, 1), (3, 1), (3, 1))
 GRAVEL = tex_coords((0, 3), (0, 3), (0, 3))
 TNT = tex_coords((3, 3), (2, 3), (1, 3))
+WATER = tex_coords((4, 0), (4, 0), (4, 0))
+# Textura para TNT ativada (piscando) - usando textura mais brilhante
+TNT_ACTIVATED = tex_coords((3, 3), (2, 3), (1, 3))  # Usando GRAVEL como base para efeito visual
 
 FACES = [
     ( 0, 1, 0),
@@ -206,6 +209,57 @@ class Model(object):
                             if crown_pos not in self.world or self.world.get(crown_pos) == GRASS:
                                 self.add_block(crown_pos, MADEIRA_COPA, immediate=False)
 
+    def _generate_lake(self, center_x, center_z, base_y, radius, depth):
+        """ Gera um lago de água na posição especificada.
+        
+        Parameters
+        ----------
+        center_x, center_z : int
+            Coordenadas x e z do centro do lago.
+        base_y : int
+            Altura base do lago (onde a água começa, normalmente y - 2 onde está a grama).
+        radius : int
+            Raio do lago em blocos.
+        depth : int
+            Profundidade do lago (quantas camadas de água).
+        """
+        # Remover grama/pedra na área do lago e criar buraco
+        for dx in xrange(-radius, radius + 1):
+            for dz in xrange(-radius, radius + 1):
+                # Verificar se está dentro do raio (formato circular)
+                distance = math.sqrt(dx**2 + dz**2)
+                if distance <= radius:
+                    x = center_x + dx
+                    z = center_z + dz
+                    
+                    # Calcular profundidade local (mais profundo no centro, mais raso nas bordas)
+                    local_depth = int(depth * (1.0 - (distance / float(radius)) * 0.5))
+                    local_depth = max(1, local_depth)  # Mínimo de 1 bloco de profundidade
+                    
+                    # Remover grama e pedra abaixo para criar espaço para a água
+                    # Remover de base_y (grama) até base_y - (local_depth - 1) (pedra abaixo)
+                    for dy in xrange(local_depth):
+                        pos = (x, base_y - dy, z)
+                        if pos in self.world:
+                            self.remove_block(pos, immediate=False)
+                    
+                    # Adicionar fundo sólido de pedra no fundo do lago
+                    # Isso evita que o jogador caia através do mundo
+                    bottom_y = base_y - local_depth
+                    bottom_pos = (x, bottom_y, z)
+                    # Verificar se não há bloco no fundo e adicionar pedra
+                    if bottom_pos not in self.world:
+                        self.add_block(bottom_pos, STONE, immediate=False)
+                    
+                    # Adicionar água começando na altura da grama (base_y)
+                    # A superfície da água fica exatamente no mesmo nível onde estava a grama
+                    # As camadas abaixo (base_y - 1, base_y - 2, etc.) criam profundidade
+                    for water_layer in xrange(local_depth):
+                        water_y = base_y - water_layer
+                        water_pos = (x, water_y, z)
+                        # Adicionar água: primeira camada em base_y (altura da grama), outras abaixo
+                        self.add_block(water_pos, WATER, immediate=False)
+
     def _initialize(self):
         """ Initialize the world by placing all the blocks.
 
@@ -258,6 +312,23 @@ class Model(object):
                             continue
                         self.add_block((x, y, z), t, immediate=False)
                 s -= d  # decrement side length so hills taper off
+
+        # # Gerar lagos aleatoriamente no mapa
+        # num_lakes = min(n // 20, 15)  # Número de lagos proporcional ao tamanho do mapa
+        # for _ in xrange(num_lakes):
+        #     lake_x = random.randint(-o, o)  # x position do lago
+        #     lake_z = random.randint(-o, o)  # z position do lago
+        #     # Verificar se não está muito perto do spawn (evitar lagos no centro)
+        #     if (lake_x - 0) ** 2 + (lake_z - 0) ** 2 < 10 ** 2:
+        #         continue
+        #     # Raio do lago (4 a 8 blocos)
+        #     lake_radius = random.randint(4, 8)
+        #     # Profundidade do lago (2 a 4 blocos de água)
+        #     lake_depth = random.randint(2, 4)
+        #     # Base do lago (y - 2 é onde está a grama)
+        #     lake_base_y = y - 2
+        #     # Gerar o lago
+        #     self._generate_lake(lake_x, lake_z, lake_base_y, lake_radius, lake_depth)
 
         # Gerar TNT aleatoriamente no mapa (4% de chance)
         for x in xrange(-n + 5, n - 4, s):
@@ -572,11 +643,24 @@ class Window(pyglet.window.Window):
         # Velocity in the y (upward) direction.
         self.dy = 0
 
-        # A list of blocks the player can place. Hit num keys to cycle.
-        self.inventory = [BRICK, GRASS, SAND]
+        # Mapeamento de teclas numéricas para blocos
+        # Tecla 1 = GRASS, 2 = STONE, 3 = TNT, 4 = MADEIRA, 5 = MADEIRA_COPA,
+        # 6 = BRICK, 7 = GRAVEL, 8 = CARVAO, 9 = DIAMANTE, 0 = SAND
+        self.block_map = {
+            key._1: GRASS,
+            key._2: STONE,
+            key._3: TNT,
+            key._4: MADEIRA,
+            key._5: MADEIRA_COPA,
+            key._6: BRICK,
+            key._7: GRAVEL,
+            key._8: CARVAO,
+            key._9: DIAMANTE,
+            key._0: SAND
+        }
 
-        # The current block the user can place. Hit num keys to cycle.
-        self.block = self.inventory[0]
+        # O bloco atual que o usuário pode colocar
+        self.block = GRASS  # Padrão: GRASS (tecla 1)
 
         # Convenience list of num keys.
         self.num_keys = [
@@ -585,6 +669,10 @@ class Window(pyglet.window.Window):
 
         # Instance of the model that handles the world.
         self.model = Model()
+
+        # Rastrear TNTs que estão piscando/explodindo
+        # Formato: {position: {'start_time': float, 'blink_state': bool}}
+        self.active_tnt = {}
 
         # The label that is displayed in the top left of the canvas.
         self.label = pyglet.text.Label('', font_name='Arial', font_size=18,
@@ -602,6 +690,123 @@ class Window(pyglet.window.Window):
         """
         super(Window, self).set_exclusive_mouse(exclusive)
         self.exclusive = exclusive
+
+    def explode_tnt(self, dt, position):
+        """ Explode TNT removendo blocos em um raio.
+        
+        Parameters
+        ----------
+        dt : float
+            Delta time (necessário para pyglet.clock.schedule_once).
+        position : tuple of len 3
+            Posição (x, y, z) da TNT que está explodindo.
+        """
+        # Verificar se a TNT ainda existe e está ativa
+        if position not in self.active_tnt:
+            return
+        
+        x, y, z = position
+        radius = 3  # Raio da explosão em blocos
+        
+        # Remover da lista de TNTs ativas primeiro para evitar chamadas duplicadas
+        del self.active_tnt[position]
+        
+        # Coletar todos os blocos a serem removidos primeiro
+        blocks_to_remove = []
+        
+        # Remover blocos em um raio esférico
+        for dx in xrange(-radius, radius + 1):
+            for dy in xrange(-radius, radius + 1):
+                for dz in xrange(-radius, radius + 1):
+                    # Calcular distância do centro da explosão
+                    distance = math.sqrt(dx**2 + dy**2 + dz**2)
+                    if distance <= radius:
+                        block_pos = (x + dx, y + dy, z + dz)
+                        # Adicionar à lista se existir
+                        if block_pos in self.model.world:
+                            blocks_to_remove.append(block_pos)
+        
+        # Remover todos os blocos coletados
+        for block_pos in blocks_to_remove:
+            try:
+                self.model.remove_block(block_pos)
+            except:
+                # Ignorar erros ao remover blocos (pode já ter sido removido)
+                pass
+
+    def _create_explosion_callback(self, position):
+        """ Cria um callback para explosão da TNT.
+        
+        Parameters
+        ----------
+        position : tuple of len 3
+            Posição da TNT a explodir.
+            
+        Returns
+        -------
+        callback : function
+            Função callback para schedule_once.
+        """
+        def explosion_callback(dt):
+            self.explode_tnt(dt, position)
+        return explosion_callback
+
+    def activate_tnt(self, position):
+        """ Ativa uma TNT fazendo ela piscar e explodir após 3 segundos.
+        
+        Parameters
+        ----------
+        position : tuple of len 3
+            Posição (x, y, z) da TNT a ser ativada.
+        """
+        if position not in self.active_tnt:
+            self.active_tnt[position] = {
+                'start_time': time.time(),
+                'blink_state': False
+            }
+            # Agendar explosão após 3 segundos
+            callback = self._create_explosion_callback(position)
+            pyglet.clock.schedule_once(callback, 3.0)
+
+    def update_tnt_blinking(self):
+        """ Atualiza o estado de piscar das TNTs ativas.
+        """
+        current_time = time.time()
+        tnt_to_remove = []
+        
+        for position, tnt_data in self.active_tnt.items():
+            elapsed = current_time - tnt_data['start_time']
+            
+            # Se passaram 3 segundos, a explosão já foi agendada, apenas remover
+            if elapsed >= 3.0:
+                tnt_to_remove.append(position)
+                continue
+            
+            # Fazer piscar a cada 0.2 segundos (5 vezes por segundo)
+            # Usar int(elapsed * 5) para alternar a cada 0.2s
+            new_blink_state = (int(elapsed * 5) % 2 == 0)
+            
+            # Se o estado mudou, atualizar a textura
+            if new_blink_state != tnt_data['blink_state']:
+                tnt_data['blink_state'] = new_blink_state
+                # Verificar se o bloco ainda existe antes de atualizar
+                if position in self.model.world:
+                    try:
+                        # Alternar entre TNT normal e TNT_ACTIVATED para criar efeito de piscar
+                        if new_blink_state:
+                            # Estado "ligado" - usar textura ativada
+                            self.model.add_block(position, TNT_ACTIVATED, immediate=True)
+                        else:
+                            # Estado "desligado" - usar textura normal
+                            self.model.add_block(position, TNT, immediate=True)
+                    except (KeyError, AttributeError):
+                        # Se houver erro ao atualizar (bloco foi removido), remover da lista
+                        tnt_to_remove.append(position)
+        
+        # Remover TNTs que já explodiram
+        for pos in tnt_to_remove:
+            if pos in self.active_tnt:
+                del self.active_tnt[pos]
 
     def get_sight_vector(self):
         """ Returns the current line of sight vector indicating the direction
@@ -669,6 +874,9 @@ class Window(pyglet.window.Window):
             The change in time since the last call.
 
         """
+        # Atualizar piscar das TNTs ativas
+        self.update_tnt_blinking()
+        
         self.model.process_queue()
         sector = sectorize(self.position)
         if sector != self.sector:
@@ -742,11 +950,17 @@ class Window(pyglet.window.Window):
                 d = (p[i] - np[i]) * face[i]
                 if d < pad:
                     continue
-                for dy in xrange(height):  # check each height
+                # Converter height para inteiro (arredondar para cima para cobrir toda altura)
+                height_int = int(math.ceil(height))
+                for dy in xrange(height_int):  # check each height
                     op = list(np)
                     op[1] -= dy
                     op[i] += face[i]
                     if tuple(op) not in self.model.world:
+                        continue
+                    # Ignorar colisão com WATER (água não é sólida)
+                    block_texture = self.model.world.get(tuple(op))
+                    if block_texture == WATER:
                         continue
                     p[i] -= (d - pad) * face[i]
                     if face == (0, -1, 0) or face == (0, 1, 0):
@@ -782,8 +996,14 @@ class Window(pyglet.window.Window):
                 if previous:
                     self.model.add_block(previous, self.block)
             elif button == pyglet.window.mouse.LEFT and block:
-                # Permitir quebrar qualquer bloco, incluindo STONE
-                self.model.remove_block(block)
+                # Verificar se é TNT - se for, ativar em vez de quebrar
+                texture = self.model.world.get(block)
+                if texture == TNT:
+                    # Ativar TNT (fazer piscar e explodir após 3 segundos)
+                    self.activate_tnt(block)
+                else:
+                    # Permitir quebrar qualquer outro bloco, incluindo STONE
+                    self.model.remove_block(block)
         else:
             self.set_exclusive_mouse(True)
 
@@ -833,9 +1053,9 @@ class Window(pyglet.window.Window):
             self.set_exclusive_mouse(False)
         elif symbol == key.TAB:
             self.flying = not self.flying
-        elif symbol in self.num_keys:
-            index = (symbol - self.num_keys[0]) % len(self.inventory)
-            self.block = self.inventory[index]
+        elif symbol in self.block_map:
+            # Selecionar bloco diretamente pelo mapeamento da tecla
+            self.block = self.block_map[symbol]
 
     def on_key_release(self, symbol, modifiers):
         """ Called when the player releases a key. See pyglet docs for key
