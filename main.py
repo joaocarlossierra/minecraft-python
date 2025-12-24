@@ -85,6 +85,7 @@ STONE = tex_coords((2, 1), (2, 1), (2, 1))
 # Blocos Criados pelo joao
 
 CARVAO = tex_coords((3, 0), (3, 0), (3, 0))
+DIAMANTE = tex_coords((3, 1), (3, 1), (3, 1))
 
 FACES = [
     ( 0, 1, 0),
