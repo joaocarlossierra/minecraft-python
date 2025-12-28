@@ -19,11 +19,11 @@ TICKS_PER_SEC = 20
 # Size of sectors used to ease block loading.
 SECTOR_SIZE = 16
 
-WALKING_SPEED = 8
+WALKING_SPEED = 5
 FLYING_SPEED = 8
 
-GRAVITY = 10
-MAX_JUMP_HEIGHT = 1.3 # About the height of a block.
+GRAVITY = 9.82
+MAX_JUMP_HEIGHT = 1.2522 # About the height of a block.
 # To derive the formula for calculating jump speed, first solve
 #    v_t = v_0 + a * t
 # for the time at which you achieve maximum height, where a is the acceleration
@@ -34,7 +34,8 @@ MAX_JUMP_HEIGHT = 1.3 # About the height of a block.
 JUMP_SPEED = math.sqrt(2 * GRAVITY * MAX_JUMP_HEIGHT)
 TERMINAL_VELOCITY = 50
 
-PLAYER_HEIGHT = 1.8
+PLAYER_HEIGHT = 1.85
+
 
 if sys.version_info[0] >= 3:
     xrange = range
@@ -84,7 +85,7 @@ SAND = tex_coords((1, 1), (1, 1), (1, 1))
 BRICK = tex_coords((2, 0), (2, 0), (2, 0))
 STONE = tex_coords((2, 1), (2, 1), (2, 1))
 
-# Blocos Criados pelo joao
+# Blocos Criados pelo joao melónnonononoonnoon
 
 MADEIRA = tex_coords((2, 2), (2, 2), (1, 2))
 TERRA = tex_coords((0, 1), (0, 1), (0, 1))
@@ -94,10 +95,18 @@ DIAMANTE = tex_coords((3, 1), (3, 1), (3, 1))
 GRAVEL = tex_coords((0, 3), (0, 3), (0, 3))
 TNT = tex_coords((3, 3), (2, 3), (1, 3))
 BEDROCK = tex_coords((4, 3), (4, 3), (4, 3))
+SPRUCE = tex_coords((2, 2), (2, 2), (5, 1))
+BIRCH = tex_coords((6, 2), (6, 2), (5, 2))
+FERRO = tex_coords ((7, 0), (7, 0), (7, 0))
+OURO = tex_coords ((7, 1), (7, 1), (7, 1))
+EMERALD = tex_coords ((7, 2), (7, 2), (7, 2))
+WHITE_WOOL = tex_coords ((6, 1), (6, 1), (6, 1))
+DIAMOND_BLOCK = tex_coords((6, 0), (6, 0), (6, 0))
+GOLD_BLOCK = tex_coords((5, 0), (5, 0), (5, 0))
 
 CRAFTING_TABLE = tex_coords((4, 0), (4, 2), (4, 1))
 # Textura para TNT ativada (piscando) - usando textura mais brilhante
-TNT_ACTIVATED = tex_coords((6, 3), (6, 3), (6, 3))  # Usando GRAVEL como base para efeito visual
+TNT_ACTIVATED = tex_coords((6, 3), (6, 3), (6, 3))  # Usando GRAVEL como base para efeito visual nada
 
 FACES = [
     ( 0, 1, 0),
@@ -213,6 +222,88 @@ class Model(object):
                             # Verificar se a posição está livre ou pode ser substituída
                             if crown_pos not in self.world or self.world.get(crown_pos) == GRASS:
                                 self.add_block(crown_pos, MADEIRA_COPA, immediate=False)
+    
+    def _generate_spruce_tree(self, x, y, z):
+        """ Gera uma árvore de spruce (pinheiro) na posição especificada.
+        
+        Parameters
+        ----------
+        x, y, z : int
+            Posição base da árvore (onde o tronco começa).
+        """
+        # Altura do tronco (5 a 8 blocos - árvores de spruce são mais altas)
+        trunk_height = random.randint(5, 8)
+        
+        # Criar tronco de SPRUCE
+        for dy in xrange(trunk_height):
+            trunk_y = y + dy
+            trunk_pos = (x, trunk_y, z)
+            # Substituir qualquer bloco que não seja GRASS ou STONE na base
+            if trunk_pos not in self.world or (dy == 0 and self.world.get(trunk_pos) in [GRASS, STONE]):
+                self.add_block(trunk_pos, SPRUCE, immediate=False)
+        
+        # Criar copa da árvore (folhas) - formato mais cônico para spruce
+        top_y = y + trunk_height
+        # Raio da copa (2 a 3 blocos)
+        crown_radius = random.randint(2, 3)
+        
+        # Gerar folhas em formato mais cônico ao redor do topo
+        for dx in xrange(-crown_radius, crown_radius + 1):
+            for dz in xrange(-crown_radius, crown_radius + 1):
+                for dy in xrange(0, crown_radius + 1):
+                    # Verificar se está dentro do raio da copa (formato mais cônico)
+                    distance = math.sqrt(dx**2 + dz**2 + (dy * 2.0)**2)
+                    if distance <= crown_radius:
+                        crown_x = x + dx
+                        crown_y = top_y + dy
+                        crown_z = z + dz
+                        crown_pos = (crown_x, crown_y, crown_z)
+                        # Não substituir o tronco
+                        if not (dx == 0 and dz == 0 and dy == 0):
+                            # Verificar se a posição está livre ou pode ser substituída
+                            if crown_pos not in self.world or self.world.get(crown_pos) == GRASS:
+                                self.add_block(crown_pos, MADEIRA_COPA, immediate=False)
+    
+    def _generate_birch_tree(self, x, y, z):
+        """ Gera uma árvore de birch (bétula) na posição especificada.
+        
+        Parameters
+        ----------
+        x, y, z : int
+            Posição base da árvore (onde o tronco começa).
+        """
+        # Altura do tronco (4 a 7 blocos - árvores de birch são médias)
+        trunk_height = random.randint(4, 7)
+        
+        # Criar tronco de BIRCH
+        for dy in xrange(trunk_height):
+            trunk_y = y + dy
+            trunk_pos = (x, trunk_y, z)
+            # Substituir qualquer bloco que não seja GRASS ou STONE na base
+            if trunk_pos not in self.world or (dy == 0 and self.world.get(trunk_pos) in [GRASS, STONE]):
+                self.add_block(trunk_pos, BIRCH, immediate=False)
+        
+        # Criar copa da árvore (folhas) - formato similar ao normal
+        top_y = y + trunk_height
+        # Raio da copa (2 a 3 blocos)
+        crown_radius = random.randint(2, 3)
+        
+        # Gerar folhas em formato esférico/oval ao redor do topo
+        for dx in xrange(-crown_radius, crown_radius + 1):
+            for dz in xrange(-crown_radius, crown_radius + 1):
+                for dy in xrange(0, crown_radius + 1):
+                    # Verificar se está dentro do raio da copa
+                    distance = math.sqrt(dx**2 + dz**2 + (dy * 1.5)**2)
+                    if distance <= crown_radius:
+                        crown_x = x + dx
+                        crown_y = top_y + dy
+                        crown_z = z + dz
+                        crown_pos = (crown_x, crown_y, crown_z)
+                        # Não substituir o tronco
+                        if not (dx == 0 and dz == 0 and dy == 0):
+                            # Verificar se a posição está livre ou pode ser substituída
+                            if crown_pos not in self.world or self.world.get(crown_pos) == GRASS:
+                                self.add_block(crown_pos, MADEIRA_COPA, immediate=False)
 
     def _generate_lake(self, center_x, center_z, base_y, radius, depth):
         """ Gera um lago de água na posição especificada.
@@ -270,7 +361,7 @@ class Model(object):
         """ Initialize the world by placing all the blocks.
 
         """
-        n = 100  # 1/2 width and height of world
+        n = 64  # 1/2 width and height of world (128x128 blocos)
         s = 1  # step size
         y = 0  # initial y height
         
@@ -285,11 +376,26 @@ class Model(object):
                 for depth in xrange(-4, -7, -1):  # De y -4 até y -6 (3 camadas)
                     position = (x, depth, z)
                     rand = random.random()
+                    # 0.25% de chance de ser DIAMOND_BLOCK (mais raro)
+                    if rand < 0.0025:
+                        self.add_block(position, DIAMOND_BLOCK, immediate=False)
+                    # 1% de chance de ser EMERALD
+                    elif rand < 0.0125:
+                        self.add_block(position, EMERALD, immediate=False)
+                    # 2% de chance de ser GOLD_BLOCK
+                    elif rand < 0.0325:
+                        self.add_block(position, GOLD_BLOCK, immediate=False)
                     # 5% de chance de ser DIAMANTE
-                    if rand < 0.05:
+                    elif rand < 0.0825:
                         self.add_block(position, DIAMANTE, immediate=False)
-                    # 12.5% de chance de ser CARVÃO (dentro dos 17.5% restantes)
-                    elif rand < 0.175:
+                    # 10% de chance de ser OURO
+                    elif rand < 0.1825:
+                        self.add_block(position, OURO, immediate=False)
+                    # 11% de chance de ser FERRO
+                    elif rand < 0.2925:
+                        self.add_block(position, FERRO, immediate=False)
+                    # 12.5% de chance de ser CARVÃO
+                    elif rand < 0.4175:
                         self.add_block(position, CARVAO, immediate=False)
                     else:
                         self.add_block(position, STONE, immediate=False)
@@ -369,9 +475,56 @@ class Model(object):
                 # Verificar se a posição acima está livre (onde o tronco vai começar)
                 trunk_pos = (tree_x, y - 1, tree_z)
                 if trunk_pos not in self.world:
-                    # Gerar árvore na posição (y - 1 é onde a árvore começa, acima do GRASS)
-                    self._generate_tree(tree_x, y - 1, tree_z)
+                    # Escolher aleatoriamente entre os tipos de árvore
+                    tree_type = random.random()
+                    if tree_type < 0.33:
+                        # Gerar árvore normal (MADEIRA)
+                        self._generate_tree(tree_x, y - 1, tree_z)
+                    elif tree_type < 0.66:
+                        # Gerar árvore de spruce (SPRUCE)
+                        self._generate_spruce_tree(tree_x, y - 1, tree_z)
+                    else:
+                        # Gerar árvore de birch (BIRCH)
+                        self._generate_birch_tree(tree_x, y - 1, tree_z)
                     trees_placed += 1
+        
+        # Gerar cubos de WHITE_WOOL (2x2) aleatoriamente na superfície
+        # Gerar cubos em posições aleatórias onde há GRASS
+        num_wool_attempts = n * n  # Tentar em várias posições
+        wool_placed = 0
+        
+        for _ in xrange(num_wool_attempts):
+            # 2% de chance de tentar gerar um cubo
+            if random.random() < 0.02:
+                wool_x = random.randint(-n + 5, n - 5)
+                wool_z = random.randint(-n + 5, n - 5)
+                
+                # Verificar se há GRASS na área 2x2
+                can_place = True
+                for dx in xrange(2):
+                    for dz in xrange(2):
+                        check_x = wool_x + dx
+                        check_z = wool_z + dz
+                        grass_pos = (check_x, y - 2, check_z)
+                        block_pos = (check_x, y - 1, check_z)
+                        
+                        # Verificar se há GRASS abaixo e se a posição está livre
+                        if grass_pos not in self.world or self.world[grass_pos] != GRASS:
+                            can_place = False
+                            break
+                        if block_pos in self.world:
+                            can_place = False
+                            break
+                    if not can_place:
+                        break
+                
+                # Se pode colocar, gerar o cubo 2x2
+                if can_place:
+                    for dx in xrange(2):
+                        for dz in xrange(2):
+                            block_pos = (wool_x + dx, y - 1, wool_z + dz)
+                            self.add_block(block_pos, WHITE_WOOL, immediate=False)
+                    wool_placed += 1
 
     def hit_test(self, position, vector, max_distance=8):
         """ Line of sight search from current position. If a block is
@@ -1451,7 +1604,8 @@ class Window(pyglet.window.Window):
             Mensagem a ser enviada.
         """
         formatted_message = f"{self.player_name}: {message}"
-        self.chat_history.append(formatted_message)
+        # Armazenar mensagem com timestamp (mensagem, tempo_de_envio)
+        self.chat_history.append((formatted_message, time.time()))
         
         # Limitar histórico ao máximo de mensagens
         if len(self.chat_history) > self.max_chat_history:
@@ -2032,11 +2186,17 @@ class Window(pyglet.window.Window):
         chat_width = width // 3  # Largura do chat (1/3 da tela)
         chat_line_height = 20
         max_visible_lines = 5  # Número máximo de linhas visíveis no histórico
+        message_lifetime = 10.0  # Tempo de vida das mensagens em segundos
+        
+        # Filtrar mensagens antigas (mais de 10 segundos)
+        current_time = time.time()
+        self.chat_history = [(msg, timestamp) for msg, timestamp in self.chat_history 
+                             if current_time - timestamp < message_lifetime]
         
         # Desenhar histórico de mensagens (últimas 5 mensagens)
         if self.chat_history:
-            # Mostrar apenas as últimas mensagens
-            visible_history = self.chat_history[-max_visible_lines:]
+            # Mostrar apenas as últimas mensagens (extrair apenas o texto)
+            visible_history = [msg for msg, _ in self.chat_history[-max_visible_lines:]]
             
             for i, message in enumerate(visible_history):
                 y_pos = chat_y + (len(visible_history) - i) * chat_line_height
@@ -2067,7 +2227,8 @@ class Window(pyglet.window.Window):
         
         # Desenhar campo de entrada quando o chat estiver aberto
         if self.chat_open:
-            input_y = chat_y + (len(self.chat_history[-max_visible_lines:]) if self.chat_history else 0) * chat_line_height + chat_line_height + 5
+            visible_count = min(len(self.chat_history), max_visible_lines)
+            input_y = chat_y + visible_count * chat_line_height + chat_line_height + 5
             
             # Fundo do campo de entrada
             input_width = chat_width
